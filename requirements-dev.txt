@@ -1,0 +1,7 @@
+# Local dev and CI: every component's runtime deps + test tools.
+-r requirements.txt
+-r data_pipeline/requirements.txt
+-r backend/requirements.txt
+-r frontend/requirements.txt
+pytest-cov>=5.0,<8.0
+httpx>=0.27,<1.0
