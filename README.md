@@ -147,7 +147,7 @@ Les tags `<sha8>` des anciennes versions restent disponibles sur Docker Hub.
 ## Monitoring
 
 Voir [monitoring/README.md](monitoring/README.md). Le dashboard metier (Streamlit) montre l'etat de la flotte ;
-Grafana supervise la plateforme (conteneurs, Cassandra, API, ressources).
+Grafana supervise la plateforme (pods, Cassandra, API, ressources).
 
 ## Securite
 
