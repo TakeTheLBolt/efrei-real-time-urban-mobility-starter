@@ -1,3 +1,11 @@
 [run]
-source = backend, data_pipeline, frontend, starter
-omit = starter/main.py, frontend/app.py
+source = .
+relative_files = True
+omit =
+    tests/*
+    .venv/*
+    jenkins/*
+    sonar/*
+    ci/*
+    starter/main.py
+    frontend/app.py
