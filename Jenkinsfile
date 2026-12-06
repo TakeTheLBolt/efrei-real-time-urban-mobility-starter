@@ -4,6 +4,7 @@
 // Tous sont crees par jenkins/casc.yaml a partir du fichier .env. Outils fournis par jenkins/Dockerfile.
 pipeline {
     agent any
+    triggers { pollSCM('H/2 * * * *') }
     options { timestamps(); disableConcurrentBuilds(); timeout(time: 45, unit: 'MINUTES') }
     environment {
         DOCKERHUB_USER = "${env.DOCKERHUB_USER ?: 'CHANGE_ME'}"

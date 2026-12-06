@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 import os
 import time
+import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 from starter.api.dott_api import GBFSError, get_vehicles
 from starter.api.weather_api import WeatherAPIError, get_current_weather
@@ -13,6 +15,7 @@ from . import storage
 from .transform import aggregate, transform_vehicles, transform_weather
 
 log = logging.getLogger("pipeline")
+HEARTBEAT = Path(tempfile.gettempdir()) / "last_ingestion"  # lu par la liveness probe Kubernetes
 COLLECT_ERRORS = (GBFSError, WeatherAPIError)
 
 
@@ -39,6 +42,7 @@ def run_once(conn, session) -> dict:
     stats = aggregate(df)
     storage.load_postgres(df, weather, ingested_at, conn)
     storage.load_cassandra(df, stats, ingested_at, session)
+    HEARTBEAT.touch()
     log.info("ingestion ok: %s (%d rejetes)", stats, len(raw) - len(df))
     return stats
 

@@ -62,6 +62,15 @@ spec:
       containers:
         - name: pipeline
           image: ${DOCKERHUB_USER}/um-data_pipeline:${IMAGE_TAG}
+          readinessProbe:
+            exec: {command: [sh, -c, "test -f /tmp/last_ingestion"]}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          livenessProbe:   # une ingestion reussie doit dater de moins de 20 min (periode 5 min)
+            exec: {command: [sh, -c, "find /tmp/last_ingestion -mmin -20 | grep -q ."]}
+            initialDelaySeconds: 600
+            periodSeconds: 60
+            failureThreshold: 3
           envFrom:
             - configMapRef: {name: mobility-config}
           env:

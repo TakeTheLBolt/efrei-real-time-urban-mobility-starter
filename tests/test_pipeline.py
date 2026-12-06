@@ -28,11 +28,13 @@ def fake_conn():
     return conn
 
 
-def test_run_once_loads_both_databases(monkeypatch):
+def test_run_once_loads_both_databases(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "get_vehicles", lambda: RAW)
     monkeypatch.setattr(pipeline, "get_current_weather", lambda: WEATHER)
     conn, session = fake_conn(), MagicMock()
+    monkeypatch.setattr(pipeline, "HEARTBEAT", tmp_path / "hb")
     stats = pipeline.run_once(conn, session)
+    assert (tmp_path / "hb").exists()
     assert stats["critical"] == 1
     cur = conn.cursor.return_value.__enter__.return_value
     cur.executemany.assert_called_once()

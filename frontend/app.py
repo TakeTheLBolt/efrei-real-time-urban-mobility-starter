@@ -71,11 +71,11 @@ def dashboard():
     c1, c2, c3 = st.columns(3)
     c1.plotly_chart(px.histogram(df, x="niveau", color="niveau", color_discrete_map=COLORS,
                                  category_orders={"niveau": LEVEL_ORDER},
-                                 title="Niveaux de batterie"), use_container_width=True)
+                                 title="Niveaux de batterie"), width="stretch")
     c2.plotly_chart(px.histogram(df, x="range_km", nbins=20, title="Distribution des autonomies (km)"),
-                    use_container_width=True)
+                    width="stretch")
     c3.plotly_chart(px.pie(df, names="statut", title="Repartition des statuts"),
-                    use_container_width=True)
+                    width="stretch")
 
     history = (api("/api/history", **{"from": (pd.Timestamp.utcnow() - pd.Timedelta(hours=hours)).isoformat()})
                or {}).get("points", [])
@@ -83,9 +83,9 @@ def dashboard():
         h = pd.DataFrame(history)
         h1, h2 = st.columns(2)
         h1.plotly_chart(px.line(h, x="ingested_at", y="avg_battery", title="Evolution de la batterie moyenne (%)"),
-                        use_container_width=True)
+                        width="stretch")
         h2.plotly_chart(px.line(h, x="ingested_at", y="critical", title="Evolution des vehicules critiques"),
-                        use_container_width=True)
+                        width="stretch")
     else:
         st.info("Pas encore d'historique sur cette periode.")
 
@@ -94,9 +94,9 @@ def dashboard():
         folium.CircleMarker([row["lat"], row["lon"]], radius=5, color=battery_color(row["battery_pct"]),
                             fill=True, fill_opacity=0.8,
                             popup=folium.Popup(popup_html(row), max_width=250)).add_to(m)
-    st_folium(m, height=520, use_container_width=True, returned_objects=[])
+    st_folium(m, height=520, width="stretch", returned_objects=[])
     st.dataframe(df[["bike_id", "vehicle_type_id", "battery_pct", "range_km", "statut"]],
-                 use_container_width=True)
+                 width="stretch")
 
 
 dashboard()
