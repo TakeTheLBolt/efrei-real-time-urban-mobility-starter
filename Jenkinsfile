@@ -35,11 +35,9 @@ pipeline {
         }
         stage('Analyse qualite') {
             steps {
+                // Le scanner attend le verdict du Quality Gate et echoue s'il est rouge (pas de webhook necessaire).
                 withSonarQubeEnv('sonarqube') {
-                    sh "sonar-scanner -Dsonar.projectVersion=${IMAGE_TAG}"
-                }
-                timeout(time: 10, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
+                    sh "sonar-scanner -Dsonar.projectVersion=${IMAGE_TAG} -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=600"
                 }
             }
         }

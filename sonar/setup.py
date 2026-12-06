@@ -1,4 +1,4 @@
-"""Configure SonarQube local : mot de passe admin, token d'analyse, Quality Gate, webhook Jenkins.
+"""Configure SonarQube local : mot de passe admin, token d'analyse, Quality Gate.
 
 Usage : python sonar/setup.py   (SonarQube demarre sur http://localhost:9000)
 Ecrit SONAR_TOKEN dans .env (ignore par Git). Le mot de passe admin vient de SONAR_ADMIN_PASSWORD (.env).
@@ -66,8 +66,6 @@ def main() -> None:
                data={"gateName": "mobility-gate", "metric": metric, "op": op, "error": error})
     s.post(f"{URL}/api/qualitygates/select", data={"gateName": "mobility-gate", "projectKey": "urban-mobility"})
 
-    s.post(f"{URL}/api/webhooks/create",
-           data={"name": "jenkins", "url": "http://jenkins:8080/sonarqube-webhook/"})
     print("SonarQube configure. SONAR_TOKEN ecrit dans .env : relancer Jenkins (docker compose ... up -d).")
 
 

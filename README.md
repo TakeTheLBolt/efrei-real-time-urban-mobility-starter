@@ -99,7 +99,7 @@ a partir du fichier `.env` (copie de `.env.example`, jamais versionne).
 ```bash
 # 1. Cluster Kubernetes dans Docker (une fois)
 minikube start --driver=docker --cpus=4 --memory=8192
-# 2. SonarQube, puis sa configuration (mot de passe, token, Quality Gate, webhook)
+# 2. SonarQube, puis sa configuration (mot de passe, token, Quality Gate)
 cp .env.example .env     # renseigner les valeurs
 docker compose -f docker-compose.jenkins.yml up -d sonarqube
 python sonar/setup.py
