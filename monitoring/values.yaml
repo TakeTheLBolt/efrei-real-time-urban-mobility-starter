@@ -1,0 +1,31 @@
+# helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f monitoring/values.yaml \
+#   --set grafana.adminPassword=<a definir, ne pas versionner>
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    resources:
+      requests: {cpu: 100m, memory: 400Mi}
+    # Scrape des pods annotes prometheus.io/scrape=true (backend FastAPI, /metrics)
+    additionalScrapeConfigs:
+      - job_name: mobility-backend
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [mobility]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+grafana:
+  sidecar:
+    dashboards: {enabled: true, label: grafana_dashboard}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+alertmanager:
+  enabled: false

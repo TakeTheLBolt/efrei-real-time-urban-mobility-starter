@@ -1,183 +1,151 @@
-# EFREI – Real-Time Urban Mobility Intelligence
+# Real-Time Urban Mobility Intelligence
 
-**Classe : DE2 | Matière : Intégration et déploiement continu | Projet individuel**
+Projet individuel EFREI M2 DE2 (Integration et deploiement continus). Plateforme qui collecte les
+vehicules en libre-service Dott a Paris et la meteo, les stocke, les expose via une API et un dashboard,
+avec une chaine CI/CD complete (Jenkins, SonarQube, Docker Hub, Kubernetes) et une supervision Prometheus/Grafana.
 
-Ce dépôt fournit un point de départ commun pour le projet *Real-Time Urban Mobility Intelligence*. Il contient deux clients Python permettant de vérifier l'accès aux sources de données publiques Dott GBFS et Open-Meteo, ainsi qu'un programme de démonstration.
+## Architecture
 
-> Le Starter Kit n'est pas la solution du projet. Vous devez concevoir et développer le pipeline Data, les stockages, le backend, le frontend, les tests, la chaîne CI/CD, les images Docker, le déploiement Kubernetes et le monitoring. Le cahier des charges détaillé sera fourni séparément.
+```
+Dott GBFS + Open-Meteo
+        |  (toutes les 5 min)
+   data_pipeline (Python, Pandas)
+     |-- PostgreSQL : etat courant (1 ligne par velo), meteo, journal des ingestions
+     '-- Cassandra (3 noeuds, RF=3) : historique des snapshots
+        |
+   backend (FastAPI)  --->  frontend (Streamlit)
+        |
+   /metrics ---> Prometheus ---> Grafana
+```
 
-## 1. Contexte
+| Dossier | Role |
+|---|---|
+| `starter/` | clients API Dott et Open-Meteo (fournis, reutilises par le pipeline) |
+| `data_pipeline/` | collecte, nettoyage, normalisation, chargement dans les deux bases |
+| `database/` | schemas PostgreSQL (`.sql`) et Cassandra (`.cql`) |
+| `backend/` | API REST FastAPI |
+| `frontend/` | dashboard Streamlit |
+| `k8s/` | manifests Kubernetes (namespace, PostgreSQL, Cassandra, applications) |
+| `monitoring/` | Prometheus/Grafana (values Helm, dashboard JSON) |
+| `scripts/` | scenarios de coherence Cassandra |
+| `Jenkinsfile` | pipeline CI/CD |
 
-Une entreprise de mobilité souhaite superviser une flotte de vélos électriques à Paris. Les données doivent être collectées, contrôlées, historisées et exposées dans une application Web de supervision.
+## Choix technologiques
 
-Vous devez transformer ce socle en une plateforme Full-Stack Data & DevOps :
-- ingestion et transformation des données ;
-- stockage PostgreSQL et Cassandra ;
-- API backend avec FastAPI ;
-- application de supervision interactive : Python (Streamlit) ou JavaScript (React) au choix ;
+- **Streamlit** pour le dashboard (Python de bout en bout, Folium pour la carte, Plotly pour les graphiques).
+- **PostgreSQL** pour l'etat courant : requetes de filtrage et d'agregation sur la derniere ingestion.
+- **Cassandra** pour l'historique : ecritures rapides de snapshots. Table `vehicle_snapshots`, partition par jour
+  `(snapshot_date)`, clustering `(ingested_at DESC, bike_id)` ; table `snapshot_stats` pour les courbes d'evolution.
+  L'alimentation est explicite : le pipeline ecrit dans les deux bases a chaque ingestion (pas de replication native entre elles).
+- **K3s** sur un VPS pour Kubernetes.
 
-- tests et qualité logicielle avec SonarQube ;
-- CI/CD avec Jenkins et GitHub ;
-- images Docker publiées sur Docker Hub ;
-- déploiement Kubernetes sur Minikube ;
-- monitoring Prometheus et Grafana.
+## Donnees et regles metier
 
-## 2. Sources de données
+- Source vehicules : flux GBFS `free_bike_status`. Le flux public ne liste que les velos libres : en pratique
+  les compteurs desactives et reserves sont proches de 0.
+- Normalisation : batterie `current_fuel_percent * 100` (%), autonomie `current_range_meters / 1000` (km).
+- Rejets : identifiant absent, doublon (derniere remontee conservee), coordonnees hors Paris, batterie absente ou hors 0 a 100.
+- **Disponible** = non desactive et non reserve. Estimation simplifiee, pas une garantie de disponibilite commerciale.
+- Niveaux : critique (< 20 %, rouge), faible (20 a < 40 %, orange), correct (>= 40 %, vert).
+- Meteo : temperature, humidite, precipitations, vent (Open-Meteo).
 
-### Dott – GBFS
-- Flux de découverte : https://gbfs.api.ridedott.com/public/v2/paris/gbfs.json
-- Flux véhicules : `free_bike_status`
-- Flux stations/points virtuels : `station_information` et `station_status`
-- Documentation du standard : https://gbfs.org/
+## API
 
-Le flux est public et ne nécessite pas de clé API au moment de la préparation du Starter Kit. Sa disponibilité, ses champs et ses conditions d'accès peuvent évoluer. Vous devez gérer les erreurs et vérifier les données reçues.
+Documentation Swagger sur `/docs`.
 
-**Important :** dans les données Dott observées pendant la préparation, `station_information` et `station_status` décrivent notamment des points virtuels et ne doivent pas être interprétés automatiquement comme des stations physiques avec des vélos en station. Le flux `free_bike_status` est la source principale pour les véhicules géolocalisés.
+| Endpoint | Description |
+|---|---|
+| `GET /api/health` | etat de l'API, PostgreSQL et Cassandra (503 si une base est hors service) |
+| `GET /api/kpis` | total, disponibles, batterie moyenne, critiques, desactives, reserves, autonomie moyenne, derniere ingestion |
+| `GET /api/vehicles` | vehicules, filtres `battery_max`, `battery_min`, `range_min`, `available`, `vehicle_type`, `limit` |
+| `GET /api/vehicle-types` | types presents |
+| `GET /api/history?from=&to=` | evolution (Cassandra), 24 h par defaut |
+| `GET /api/weather` | meteo courante |
+| `GET /metrics` | metriques Prometheus |
 
-### Open-Meteo
-- Documentation : https://open-meteo.com/en/docs
-- API actuelle : https://api.open-meteo.com/v1/forecast
+## Lancement local
 
-L'accès public de base ne nécessite pas de clé API, sous réserve des conditions d'utilisation et limites applicables. Respecter les conditions de licence et d'attribution.
-
-## 3. Choix technologique du tableau de bord
-
-Le développement du tableau de bord est obligatoire, mais le choix de la technologie est libre entre deux options.
-
-### Option A – Python
-
-- Streamlit : interface et composants interactifs ;
-- Pandas : manipulation des données ;
-- Plotly : graphiques interactifs ;
-- Folium ou PyDeck : cartographie interactive.
-
-### Option B – JavaScript
-
-- React : interface utilisateur ;
-- JavaScript : langage de développement (TypeScript facultatif) ;
-- Recharts : graphiques interactifs ;
-- React Leaflet : cartographie interactive.
-
-Les deux options sont équivalentes dans l'évaluation. Vous choisissez une seule technologie.
-
-Dans les deux cas, le tableau de bord doit consommer les données du backend FastAPI et respecter les mêmes exigences fonctionnelles : KPI, graphiques, carte interactive, filtres et actualisation des données.
-
-### Prérequis
-
-- Python 3.11 ou supérieur recommandé ;
-- Git ;
-- Connexion Internet ;
-- VS Code ou autre éditeur ;
-- Node.js uniquement si vous choisissez React.
-
-
-
-## 4. Démarrage rapide
-
-### Linux / macOS
+Prerequis : Docker, Python 3.11+.
 
 ```bash
-git clone <URL_DU_DEPOT_FORK>
-cd efrei-real-time-urban-mobility-starter
-
-python3 -m venv .venv
-source .venv/bin/activate
-
-pip install -r requirements.txt
-python -m starter.main
+export POSTGRES_PASSWORD=<choisir>
+docker compose up --build
+# dashboard http://localhost:8501   API http://localhost:8000/docs
 ```
 
-### Windows PowerShell
+Variables d'environnement (voir `.env.example`, ne jamais committer de vraies valeurs) :
+`POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `CASSANDRA_HOSTS`,
+`INGEST_INTERVAL_SECONDS`, `API_URL`.
 
-```powershell
-git clone <URL_DU_DEPOT_FORK>
-cd efrei-real-time-urban-mobility-starter
+## Tests et qualite
 
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-
-pip install -r requirements.txt
-python -m starter.main
+```bash
+pip install -r requirements-dev.txt
+pytest --cov --cov-report=xml
 ```
 
-Le programme doit afficher un aperçu des véhicules Dott et les conditions météo actuelles de Paris.
+- Tests : transformations ETL, regles metier, chargement (bases simulees), endpoints API, helpers du dashboard.
+- Couverture mesuree en local : environ 93 %. Seuil exige : 80 %.
+- Exclus de la couverture (`sonar-project.properties`, `.coveragerc`) : `starter/main.py` (demo du starter) et
+  `frontend/app.py` (assemblage Streamlit ; la logique testable est dans `frontend/helpers.py`).
+- Quality Gate SonarQube : couverture >= 80 %, duplication < 3 %, aucun bug ni vulnerabilite bloquants.
 
-## 5. Structure du dépôt
+## Pipeline Jenkins
 
-```text
-starter/
-  api/
-    dott_api.py
-    weather_api.py
-  main.py
-data/
-  sample.json
-frontend/
-backend/
-data_pipeline/
-database/
-tests/
-k8s/
-monitoring/
-docs/
+Etapes du `Jenkinsfile` : Checkout, Preparation, Tests (couverture), Analyse qualite (Quality Gate bloquant),
+Build Docker, Publication Docker Hub, Deploiement Kubernetes, Verification (rollout et health check).
+
+Credentials et configuration Jenkins (aucune valeur dans le depot) :
+
+| Element | Type | Usage |
+|---|---|---|
+| `dockerhub-creds` | utilisateur/mot de passe | push des images |
+| `kubeconfig` | secret file | acces au cluster K3s |
+| serveur `sonarqube` | config Jenkins + token | analyse |
+| outil `sonar-scanner` | Global Tool | analyse |
+| variable `DOCKERHUB_USER` | variable d'environnement globale | nom des images |
+
+Images publiees : `<DOCKERHUB_USER>/um-backend`, `um-data_pipeline`, `um-frontend`, taguees avec les 8 premiers
+caracteres du commit (`:<sha8>`) et `:latest`.
+
+## Deploiement Kubernetes (K3s sur VPS)
+
+```bash
+kubectl apply -f k8s/namespace.yaml
+kubectl -n mobility create secret generic mobility-secrets --from-literal=POSTGRES_PASSWORD='<a choisir>'
+kubectl apply -f k8s/postgres.yaml -f k8s/cassandra.yaml
+export DOCKERHUB_USER=<compte> IMAGE_TAG=<sha8>
+envsubst < k8s/apps.yaml | kubectl apply -f -
+kubectl -n mobility get pods,svc,pvc,endpoints
 ```
 
-Les dossiers `frontend`, `backend`, `data_pipeline`, `database`, `tests`, `k8s` et `monitoring` contiennent des points de repère : ils sont à compléter par vos soins.
+Le dashboard est expose par l'Ingress Traefik de K3s sur le port 80 du VPS.
 
-## 6. Données d'exemple
+Mise a jour : pousser sur `dev` (Jenkins reconstruit et redeploie) ou relancer la commande `envsubst` avec un nouveau `IMAGE_TAG`.
 
-`data/sample.json` contient un petit jeu **fictif** servant à comprendre la structure possible des données. Il ne doit pas être présenté comme un relevé réel de l'API.
+Retour a une version precedente :
 
-Les données réelles doivent être récupérées depuis les sources API. Pour le développement, vous pouvez également utiliser des fixtures de test contrôlées.
+```bash
+kubectl -n mobility rollout undo deployment/backend       # idem frontend, pipeline
+# ou redeployer un tag precis
+export IMAGE_TAG=<ancien sha8>; envsubst < k8s/apps.yaml | kubectl apply -f -
+```
 
-## 7. Repères de qualité des données
+## Cassandra : replication et coherence
 
-Pour les véhicules, examiner notamment :
-- `bike_id` : identifiant du véhicule ;
-- `vehicle_type_id` : type de véhicule ;
-- `lat`, `lon` : coordonnées ;
-- `current_fuel_percent` : valeur d'énergie/carburant fournie par le flux ;
-- `current_range_meters` : autonomie estimée en mètres ;
-- `is_disabled`, `is_reserved` : indicateurs d'état ;
-- `last_reported` : date de dernière remontée.
+- Keyspace `mobility` : `NetworkTopologyStrategy`, `datacenter1: 3` (RF=3).
+- StatefulSet de 3 pods (`cassandra-0..2`), service headless `cassandra`, un PVC de 5 Gi par pod.
+- **RF** (facteur de replication) : nombre de copies de chaque donnee dans le cluster (ici 3).
+  **CL** (niveau de coherence) : nombre de replicas qui doivent repondre a une operation donnee (ONE = 1, QUORUM = 2, ALL = 3).
+  Le RF est un choix de stockage, le CL un choix par requete.
+- Protocole et resultats des 5 scenarios : [docs/cassandra-tests.md](docs/cassandra-tests.md).
 
-Ne pas supposer que toutes les valeurs sont présentes, valides ou actualisées. Contrôler les bornes, les valeurs nulles, les doublons et la fraîcheur des données.
+## Monitoring
 
-Conversions courantes à vérifier :
-- pourcentage : `current_fuel_percent * 100` si la valeur source est comprise entre 0 et 1 ;
-- autonomie en km : `current_range_meters / 1000`.
+Voir [monitoring/README.md](monitoring/README.md). Le dashboard metier (Streamlit) montre l'etat de la flotte ;
+Grafana supervise la plateforme (pods, Cassandra, API, ressources).
 
-La notion de « disponible » doit être définie et définie et documentée par vos soins. La combinaison `not is_disabled and not is_reserved` est une règle métier simplifiée, pas une garantie de disponibilité commerciale.
+## Securite
 
-## 8. Règles de travail
-
-- Travail individuel.
-- Vous travaillez sur votre fork et votre propre dépôt.
-- Ne jamais committer de mot de passe, token, clé ou fichier `.env`.
-- Documenter les choix d'architecture.
-- Les données affichées dans l'application doivent provenir du backend et des bases de données, pas de valeurs codées en dur.
-- Respecter les limites et conditions d'utilisation des API publiques.
-
-## 9. Documentation complémentaire
-
-- Dott / GBFS : https://gbfs.org/
-- Open-Meteo : https://open-meteo.com/en/docs
-- FastAPI : https://fastapi.tiangolo.com/
-- Streamlit : https://docs.streamlit.io/
-- Plotly : https://plotly.com/python/
-- Folium : https://python-visualization.github.io/folium/
-- React : https://react.dev/
-- Recharts : https://recharts.org/
-- React Leaflet : https://react-leaflet.js.org/
-- PostgreSQL : https://www.postgresql.org/docs/
-- Apache Cassandra : https://cassandra.apache.org/doc/
-- Jenkins : https://www.jenkins.io/doc/
-- SonarQube : https://docs.sonarsource.com/
-- Docker : https://docs.docker.com/
-- Kubernetes : https://kubernetes.io/docs/
-- Prometheus : https://prometheus.io/docs/
-- Grafana : https://grafana.com/docs/
-
----
-
-**EFREI – Starter Kit pédagogique.** Le sujet détaillé, les critères d'acceptation, les livrables et le barème seront communiqués dans le cahier des charges du TP.
+Aucun secret dans Git ni dans les images : mots de passe via Secret Kubernetes et credentials Jenkins,
+`.env` ignore par Git, conteneurs executes en utilisateur non-root.
