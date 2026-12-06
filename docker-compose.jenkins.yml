@@ -1,0 +1,25 @@
+# Jenkins et SonarQube en local : docker compose -f docker-compose.jenkins.yml up -d --build
+# Variables lues dans .env (voir .env.example).
+services:
+  jenkins:
+    build: ./jenkins
+    user: root
+    ports: ["8080:8080"]
+    env_file: [.env]
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: [sonarqube]
+    restart: unless-stopped
+  sonarqube:
+    image: sonarqube:community
+    ports: ["9000:9000"]
+    environment: {SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"}
+    volumes:
+      - sonar_data:/opt/sonarqube/data
+      - sonar_extensions:/opt/sonarqube/extensions
+    restart: unless-stopped
+volumes:
+  jenkins_home:
+  sonar_data:
+  sonar_extensions:

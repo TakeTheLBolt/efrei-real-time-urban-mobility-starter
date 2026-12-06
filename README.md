@@ -28,7 +28,7 @@ Dott GBFS + Open-Meteo
 | `k8s/` | manifests Kubernetes (namespace, PostgreSQL, Cassandra, applications) |
 | `monitoring/` | Prometheus/Grafana (values Helm, dashboard JSON) |
 | `scripts/` | scenarios de coherence Cassandra |
-| `Jenkinsfile` | pipeline CI/CD |
+| `Jenkinsfile`, `jenkins/`, `sonar/` | pipeline CI/CD, image Jenkins preconfiguree, configuration SonarQube |
 
 ## Choix technologiques
 
@@ -37,7 +37,7 @@ Dott GBFS + Open-Meteo
 - **Cassandra** pour l'historique : ecritures rapides de snapshots. Table `vehicle_snapshots`, partition par jour
   `(snapshot_date)`, clustering `(ingested_at DESC, bike_id)` ; table `snapshot_stats` pour les courbes d'evolution.
   L'alimentation est explicite : le pipeline ecrit dans les deux bases a chaque ingestion (pas de replication native entre elles).
-- **K3s** sur un VPS pour Kubernetes.
+- **Minikube** (driver Docker) pour Kubernetes, Jenkins et SonarQube en conteneurs : tout tourne dans Docker Desktop.
 
 ## Donnees et regles metier
 
@@ -90,25 +90,45 @@ pytest --cov --cov-report=xml
   `frontend/app.py` (assemblage Streamlit ; la logique testable est dans `frontend/helpers.py`).
 - Quality Gate SonarQube : couverture >= 80 %, duplication < 3 %, aucun bug ni vulnerabilite bloquants.
 
-## Pipeline Jenkins
+## CI/CD locale (Jenkins, SonarQube et Minikube dans Docker Desktop)
 
-Etapes du `Jenkinsfile` : Checkout, Preparation, Tests (couverture), Analyse qualite (Quality Gate bloquant),
-Build Docker, Publication Docker Hub, Deploiement Kubernetes, Verification (rollout et health check).
+Tout tourne dans Docker Desktop : Jenkins et SonarQube sont des conteneurs (`docker-compose.jenkins.yml`),
+Kubernetes est Minikube lance avec le driver Docker. Jenkins est configure automatiquement (`jenkins/casc.yaml`)
+a partir du fichier `.env` (copie de `.env.example`, jamais versionne).
 
-Credentials et configuration Jenkins (aucune valeur dans le depot) :
+```bash
+# 1. Cluster Kubernetes dans Docker (une fois)
+minikube start --driver=docker --cpus=4 --memory=8192
+# 2. SonarQube, puis sa configuration (mot de passe, token, Quality Gate, webhook)
+cp .env.example .env     # renseigner les valeurs
+docker compose -f docker-compose.jenkins.yml up -d sonarqube
+python sonar/setup.py
+# 3. Acces de Jenkins au cluster, puis Jenkins
+sh ci/minikube-kubeconfig.sh
+docker compose -f docker-compose.jenkins.yml -f docker-compose.jenkins.minikube.yml up -d --build
+# Jenkins : http://localhost:8080 (admin / JENKINS_ADMIN_PASSWORD), SonarQube : http://localhost:9000
+```
 
-| Element | Type | Usage |
+Le job `urban-mobility` (branche `dev` de ton fork) est cree automatiquement. Lancer un build.
+
+Etapes du `Jenkinsfile` : Checkout, Preparation (Python 3.11, dependances), Tests (couverture), Analyse qualite
+(Quality Gate bloquant), Build Docker, Publication Docker Hub, Deploiement Minikube, Verification (rollouts et health check).
+
+Credentials crees par `jenkins/casc.yaml` (valeurs dans `.env`, aucune dans le depot) :
+
+| ID | Type | Usage |
 |---|---|---|
 | `dockerhub-creds` | utilisateur/mot de passe | push des images |
-| `kubeconfig` | secret file | acces au cluster K3s |
-| serveur `sonarqube` | config Jenkins + token | analyse |
-| outil `sonar-scanner` | Global Tool | analyse |
-| variable `DOCKERHUB_USER` | variable d'environnement globale | nom des images |
+| `sonar-token` | secret text | analyse SonarQube |
+| `postgres-password` | secret text | devient le Secret Kubernetes |
+| `kubeconfig` | secret file | acces a Minikube |
 
 Images publiees : `<DOCKERHUB_USER>/um-backend`, `um-data_pipeline`, `um-frontend`, taguees avec les 8 premiers
 caracteres du commit (`:<sha8>`) et `:latest`.
 
-## Deploiement Kubernetes (K3s sur VPS)
+## Deploiement Kubernetes (Minikube)
+
+Le deploiement est fait par Jenkins. Manuellement :
 
 ```bash
 kubectl apply -f k8s/namespace.yaml
@@ -117,11 +137,10 @@ kubectl apply -f k8s/postgres.yaml -f k8s/cassandra.yaml
 export DOCKERHUB_USER=<compte> IMAGE_TAG=<sha8>
 envsubst < k8s/apps.yaml | kubectl apply -f -
 kubectl -n mobility get pods,svc,pvc,endpoints
+kubectl -n mobility port-forward svc/frontend 8501:8501   # dashboard : http://localhost:8501
 ```
 
-Le dashboard est expose par l'Ingress Traefik de K3s sur le port 80 du VPS.
-
-Mise a jour : pousser sur `dev` (Jenkins reconstruit et redeploie) ou relancer la commande `envsubst` avec un nouveau `IMAGE_TAG`.
+Mise a jour : pousser sur `dev` (Jenkins reconstruit et redeploie) ou relancer `envsubst` avec un nouveau `IMAGE_TAG`.
 
 Retour a une version precedente :
 

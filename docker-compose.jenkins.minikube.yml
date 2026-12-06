@@ -1,0 +1,9 @@
+# Surcharge : connecte Jenkins au reseau Docker de Minikube pour joindre l'API Kubernetes.
+# docker compose -f docker-compose.jenkins.yml -f docker-compose.jenkins.minikube.yml up -d
+services:
+  jenkins:
+    networks: [default, minikube]
+networks:
+  minikube:
+    external: true
+    name: minikube

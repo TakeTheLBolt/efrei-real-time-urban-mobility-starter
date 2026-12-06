@@ -1,7 +1,7 @@
-// Pipeline CI/CD : tests, SonarQube, build, publication Docker Hub, deploiement K3s, verification.
+// Pipeline CI/CD : tests, SonarQube, build, publication Docker Hub, deploiement Minikube, verification.
 // Credentials Jenkins requis (IDs, aucune valeur dans le depot) :
-//   dockerhub-creds (user/password), kubeconfig (secret file), sonar-token via la config SonarQube
-// Outils : Python 3.11+ avec venv, Docker, kubectl, envsubst, sonar-scanner (tool 'sonar-scanner').
+//   dockerhub-creds (user/password), kubeconfig (secret file), postgres-password et sonar-token (secret text)
+// Tous sont crees par jenkins/casc.yaml a partir du fichier .env. Outils fournis par jenkins/Dockerfile.
 pipeline {
     agent any
     options { timestamps(); disableConcurrentBuilds(); timeout(time: 45, unit: 'MINUTES') }
@@ -18,9 +18,9 @@ pipeline {
         stage('Preparation') {
             steps {
                 sh '''
-                    python3 -m venv .venv
+                    uv venv --python 3.11 .venv
                     . .venv/bin/activate
-                    pip install -q -r requirements-dev.txt
+                    uv pip install -q -r requirements-dev.txt
                 '''
             }
         }
@@ -35,9 +35,8 @@ pipeline {
         }
         stage('Analyse qualite') {
             steps {
-                script { scannerHome = tool 'sonar-scanner' }
                 withSonarQubeEnv('sonarqube') {
-                    sh "${scannerHome}/bin/sonar-scanner -Dsonar.projectVersion=${IMAGE_TAG}"
+                    sh "sonar-scanner -Dsonar.projectVersion=${IMAGE_TAG}"
                 }
                 timeout(time: 10, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
@@ -70,9 +69,12 @@ pipeline {
         }
         stage('Deploiement') {
             steps {
-                withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+                withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG'),
+                                 string(credentialsId: 'postgres-password', variable: 'POSTGRES_PASSWORD')]) {
                     sh '''
                         kubectl apply -f k8s/namespace.yaml
+                        kubectl -n $NAMESPACE create secret generic mobility-secrets \
+                            --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" --dry-run=client -o yaml | kubectl apply -f -
                         kubectl apply -f k8s/postgres.yaml -f k8s/cassandra.yaml
                         export DOCKERHUB_USER IMAGE_TAG
                         envsubst < k8s/apps.yaml | kubectl apply -f -

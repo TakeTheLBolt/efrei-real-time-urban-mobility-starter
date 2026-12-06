@@ -1,0 +1,59 @@
+# Configuration de Jenkins as code : les valeurs viennent des variables d'environnement (fichier .env, non versionne).
+jenkins:
+  systemMessage: "Real-Time Urban Mobility : CI/CD"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${JENKINS_ADMIN_PASSWORD:-admin}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: DOCKERHUB_USER
+            value: ${DOCKERHUB_USER:-unset}
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: dockerhub-creds
+              username: ${DOCKERHUB_USER:-unset}
+              password: ${DOCKERHUB_TOKEN:-unset}
+          - string:
+              scope: GLOBAL
+              id: sonar-token
+              secret: ${SONAR_TOKEN:-unset}
+          - string:
+              scope: GLOBAL
+              id: postgres-password
+              secret: ${POSTGRES_PASSWORD:-unset}
+          - file:
+              scope: GLOBAL
+              id: kubeconfig
+              fileName: kubeconfig
+              secretBytes: ${KUBECONFIG_B64:-e30=}
+unclassified:
+  location:
+    url: http://localhost:8080/
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: sonarqube
+        serverUrl: http://sonarqube:9000
+        credentialsId: sonar-token
+jobs:
+  - script: >
+      pipelineJob('urban-mobility') {
+        definition {
+          cpsScm {
+            scm { git { remote { url('${REPO_URL:-https://github.com/TakeTheLBolt/efrei-real-time-urban-mobility-starter.git}') }; branch('*/dev') } }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }
