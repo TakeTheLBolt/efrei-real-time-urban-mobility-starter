@@ -2,7 +2,7 @@
 
 Projet individuel EFREI M2 DE2 (Integration et deploiement continus). Plateforme qui collecte les
 vehicules en libre-service Dott a Paris et la meteo, les stocke, les expose via une API et un dashboard,
-avec une chaine CI/CD complete (Jenkins, SonarQube, Docker Hub, deploiement Docker sur VM) et une supervision Prometheus/Grafana.
+avec une chaine CI/CD complete (Jenkins, SonarQube, Docker Hub, Kubernetes) et une supervision Prometheus/Grafana.
 
 ## Architecture
 
@@ -25,7 +25,8 @@ Dott GBFS + Open-Meteo
 | `database/` | schemas PostgreSQL (`.sql`) et Cassandra (`.cql`) |
 | `backend/` | API REST FastAPI |
 | `frontend/` | dashboard Streamlit |
-| `monitoring/` | Prometheus/Grafana (configuration et dashboard JSON) |
+| `k8s/` | manifests Kubernetes (namespace, PostgreSQL, Cassandra, applications) |
+| `monitoring/` | Prometheus/Grafana (values Helm, dashboard JSON) |
 | `scripts/` | scenarios de coherence Cassandra |
 | `Jenkinsfile` | pipeline CI/CD |
 
@@ -36,7 +37,7 @@ Dott GBFS + Open-Meteo
 - **Cassandra** pour l'historique : ecritures rapides de snapshots. Table `vehicle_snapshots`, partition par jour
   `(snapshot_date)`, clustering `(ingested_at DESC, bike_id)` ; table `snapshot_stats` pour les courbes d'evolution.
   L'alimentation est explicite : le pipeline ecrit dans les deux bases a chaque ingestion (pas de replication native entre elles).
-- **Docker Compose** sur une VM Linux pour le deploiement (choix assume : pas de Kubernetes).
+- **K3s** sur un VPS pour Kubernetes.
 
 ## Donnees et regles metier
 
@@ -92,14 +93,14 @@ pytest --cov --cov-report=xml
 ## Pipeline Jenkins
 
 Etapes du `Jenkinsfile` : Checkout, Preparation, Tests (couverture), Analyse qualite (Quality Gate bloquant),
-Build Docker, Publication Docker Hub, Deploiement (`docker compose`), Verification (health check de l'API).
+Build Docker, Publication Docker Hub, Deploiement Kubernetes, Verification (rollout et health check).
 
 Credentials et configuration Jenkins (aucune valeur dans le depot) :
 
 | Element | Type | Usage |
 |---|---|---|
 | `dockerhub-creds` | utilisateur/mot de passe | push des images |
-| `postgres-password`, `grafana-password` | secret text | mots de passe injectes au deploiement |
+| `kubeconfig` | secret file | acces au cluster K3s |
 | serveur `sonarqube` | config Jenkins + token | analyse |
 | outil `sonar-scanner` | Global Tool | analyse |
 | variable `DOCKERHUB_USER` | variable d'environnement globale | nom des images |
@@ -107,38 +108,33 @@ Credentials et configuration Jenkins (aucune valeur dans le depot) :
 Images publiees : `<DOCKERHUB_USER>/um-backend`, `um-data_pipeline`, `um-frontend`, taguees avec les 8 premiers
 caracteres du commit (`:<sha8>`) et `:latest`.
 
-## Deploiement sur la VM (Docker)
-
-Toute la plateforme tourne sur une VM Linux avec Docker Compose (`docker-compose.yml`) : PostgreSQL,
-cluster Cassandra de 3 noeuds, pipeline, API, dashboard, Prometheus, Grafana, cAdvisor.
-Jenkins et SonarQube tournent sur la meme VM.
+## Deploiement Kubernetes (K3s sur VPS)
 
 ```bash
-git clone <URL_DU_FORK> && cd efrei-real-time-urban-mobility-starter
-export POSTGRES_PASSWORD='<a choisir>' GRAFANA_PASSWORD='<a choisir>'
-export DOCKERHUB_USER=<compte> IMAGE_TAG=<sha8>      # images publiees par Jenkins
-docker compose pull && docker compose up -d
-docker compose ps
+kubectl apply -f k8s/namespace.yaml
+kubectl -n mobility create secret generic mobility-secrets --from-literal=POSTGRES_PASSWORD='<a choisir>'
+kubectl apply -f k8s/postgres.yaml -f k8s/cassandra.yaml
+export DOCKERHUB_USER=<compte> IMAGE_TAG=<sha8>
+envsubst < k8s/apps.yaml | kubectl apply -f -
+kubectl -n mobility get pods,svc,pvc,endpoints
 ```
 
-Sans images publiees : `docker compose up -d --build`. Dashboard : `http://IP_VM/`, API : `:8000/docs`,
-Grafana : `:3000`, Prometheus : `:9090`. Les donnees survivent aux redemarrages (volumes nommes).
+Le dashboard est expose par l'Ingress Traefik de K3s sur le port 80 du VPS.
 
-Mise a jour : pousser sur `dev` (Jenkins publie puis redeploie) ou relancer les commandes ci-dessus avec un nouveau `IMAGE_TAG`.
+Mise a jour : pousser sur `dev` (Jenkins reconstruit et redeploie) ou relancer la commande `envsubst` avec un nouveau `IMAGE_TAG`.
 
 Retour a une version precedente :
 
 ```bash
-export IMAGE_TAG=<ancien sha8>
-docker compose pull backend frontend pipeline && docker compose up -d
+kubectl -n mobility rollout undo deployment/backend       # idem frontend, pipeline
+# ou redeployer un tag precis
+export IMAGE_TAG=<ancien sha8>; envsubst < k8s/apps.yaml | kubectl apply -f -
 ```
-
-Les tags `<sha8>` des anciennes versions restent disponibles sur Docker Hub.
 
 ## Cassandra : replication et coherence
 
 - Keyspace `mobility` : `NetworkTopologyStrategy`, `datacenter1: 3` (RF=3).
-- 3 conteneurs distincts (`cassandra1..3`), seed `cassandra1`, un volume persistant par noeud.
+- StatefulSet de 3 pods (`cassandra-0..2`), service headless `cassandra`, un PVC de 5 Gi par pod.
 - **RF** (facteur de replication) : nombre de copies de chaque donnee dans le cluster (ici 3).
   **CL** (niveau de coherence) : nombre de replicas qui doivent repondre a une operation donnee (ONE = 1, QUORUM = 2, ALL = 3).
   Le RF est un choix de stockage, le CL un choix par requete.
@@ -151,5 +147,5 @@ Grafana supervise la plateforme (pods, Cassandra, API, ressources).
 
 ## Securite
 
-Aucun secret dans Git ni dans les images : mots de passe via variables d'environnement et credentials Jenkins,
+Aucun secret dans Git ni dans les images : mots de passe via Secret Kubernetes et credentials Jenkins,
 `.env` ignore par Git, conteneurs executes en utilisateur non-root.
