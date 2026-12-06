@@ -21,6 +21,7 @@ Depot : fork personnel, branche de travail `dev`.
 9. [Monitoring Prometheus et Grafana](#9-monitoring-prometheus-et-grafana)
 10. [API](#10-api)
 11. [Securite](#11-securite)
+12. [Remise du projet](#12-remise-du-projet)
 
 ## 1. Architecture
 
@@ -276,3 +277,22 @@ Documentation Swagger sur `/docs`.
 
 Aucun secret dans Git, les images ou les logs : mots de passe via Secret Kubernetes et credentials Jenkins,
 `.env` ignore par Git, conteneurs applicatifs executes en utilisateur non-root, requetes SQL parametrees.
+
+## 12. Remise du projet
+
+| Element a remettre | Ou le trouver |
+|---|---|
+| Depot GitHub personnel (public, accessible au formateur) | https://github.com/TakeTheLBolt/efrei-real-time-urban-mobility-starter (branche `dev`) |
+| Images Docker Hub | `https://hub.docker.com/r/<DOCKERHUB_USER>/um-backend`, `um-data_pipeline`, `um-frontend` |
+| Application deployee | cluster Kubernetes Minikube (Docker Desktop) : `kubectl -n mobility port-forward svc/frontend 8501:8501`, puis http://localhost:8501 ; non exposee sur Internet |
+| Rapports et captures | execution Jenkins, rapport de couverture et Quality Gate SonarQube, `kubectl get pods,svc,pvc`, dashboard Streamlit, dashboard Grafana, sorties des scenarios Cassandra (`docs/cassandra-tests.md`) |
+| Video de 10 minutes | a joindre selon le canal communique par le formateur |
+
+Verifications avant remise :
+
+- `git ls-files | grep "\.env$"` ne renvoie rien : aucun fichier `.env` versionne (seul `.env.example`, sans valeurs reelles).
+- Aucun mot de passe, token ou cle dans le depot, les images ou les logs : les secrets vivent dans `.env` (ignore par Git),
+  les credentials Jenkins et le Secret Kubernetes `mobility-secrets`.
+- Le depot GitHub est public, ou le formateur y a ete invite en lecture.
+- Tout code externe reutilise est signale : clients API du starter (`starter/`), images officielles PostgreSQL, Cassandra,
+  Jenkins, SonarQube, Prometheus et Grafana.
