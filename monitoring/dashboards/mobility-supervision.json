@@ -1,34 +1,205 @@
 {
-  "title": "Mobility - supervision technique",
-  "uid": "mobility-ops",
-  "schemaVersion": 39,
-  "version": 1,
-  "refresh": "30s",
-  "time": {"from": "now-1h", "to": "now"},
-  "panels": [
-    {"id": 1, "type": "stat", "title": "Pods mobility prets", "gridPos": {"h": 5, "w": 6, "x": 0, "y": 0},
-     "targets": [{"expr": "sum(kube_pod_status_ready{namespace=\"mobility\",condition=\"true\"})"}]},
-    {"id": 2, "type": "stat", "title": "Pods Cassandra prets (attendu : 3)", "gridPos": {"h": 5, "w": 6, "x": 6, "y": 0},
-     "targets": [{"expr": "sum(kube_pod_status_ready{namespace=\"mobility\",pod=~\"cassandra-.*\",condition=\"true\"})"}],
-     "fieldConfig": {"defaults": {"thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 2}, {"color": "green", "value": 3}]}}}},
-    {"id": 3, "type": "stat", "title": "Instances API joignables", "gridPos": {"h": 5, "w": 6, "x": 12, "y": 0},
-     "targets": [{"expr": "sum(up{job=\"mobility-backend\"})"}]},
-    {"id": 4, "type": "stat", "title": "Redemarrages de pods (1 h)", "gridPos": {"h": 5, "w": 6, "x": 18, "y": 0},
-     "targets": [{"expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"mobility\"}[1h]))"}]},
-    {"id": 5, "type": "timeseries", "title": "Pod indisponible (0 = hors service)", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 5},
-     "targets": [{"expr": "kube_pod_status_ready{namespace=\"mobility\",condition=\"true\"}", "legendFormat": "{{pod}}"}]},
-    {"id": 6, "type": "timeseries", "title": "Requetes HTTP par seconde", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 5},
-     "targets": [{"expr": "sum(rate(http_requests_total[5m])) by (handler)", "legendFormat": "{{handler}}"}]},
-    {"id": 7, "type": "timeseries", "title": "Taux d'erreurs 5xx", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 13},
-     "targets": [{"expr": "sum(rate(http_requests_total{status=\"5xx\"}[5m]))", "legendFormat": "5xx/s"}]},
-    {"id": 8, "type": "timeseries", "title": "Latence p95 (s)", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 13},
-     "targets": [{"expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p95"}]},
-    {"id": 9, "type": "timeseries", "title": "CPU par pod", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 21},
-     "targets": [{"expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"mobility\",container!=\"\"}[5m])) by (pod)", "legendFormat": "{{pod}}"}]},
-    {"id": 10, "type": "timeseries", "title": "Memoire par pod", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 21},
-     "targets": [{"expr": "sum(container_memory_working_set_bytes{namespace=\"mobility\",container!=\"\"}) by (pod)", "legendFormat": "{{pod}}"}],
-     "fieldConfig": {"defaults": {"unit": "bytes"}}},
-    {"id": 11, "type": "timeseries", "title": "Utilisation des volumes persistants (%)", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 29},
-     "targets": [{"expr": "100 * kubelet_volume_stats_used_bytes{namespace=\"mobility\"} / kubelet_volume_stats_capacity_bytes{namespace=\"mobility\"}", "legendFormat": "{{persistentvolumeclaim}}"}]}
-  ]
+ "title": "Mobility - supervision technique",
+ "uid": "mobility-ops",
+ "schemaVersion": 39,
+ "version": 1,
+ "refresh": "30s",
+ "time": {
+  "from": "now-1h",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Conteneurs actifs",
+   "gridPos": {
+    "h": 5,
+    "w": 6,
+    "x": 0,
+    "y": 0
+   },
+   "targets": [
+    {
+     "expr": "count(time()-container_last_seen{name=~\".*(backend|frontend|pipeline|postgres|cassandra).*\"} < 60)"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Noeuds Cassandra actifs (attendu : 3)",
+   "gridPos": {
+    "h": 5,
+    "w": 6,
+    "x": 6,
+    "y": 0
+   },
+   "targets": [
+    {
+     "expr": "count(time()-container_last_seen{name=~\"cassandra.*\"} < 60)"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 2
+       },
+       {
+        "color": "green",
+        "value": 3
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Instances API joignables",
+   "gridPos": {
+    "h": 5,
+    "w": 6,
+    "x": 12,
+    "y": 0
+   },
+   "targets": [
+    {
+     "expr": "sum(up{job=\"mobility-backend\"})"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Redemarrages de conteneurs (1 h)",
+   "gridPos": {
+    "h": 5,
+    "w": 6,
+    "x": 18,
+    "y": 0
+   },
+   "targets": [
+    {
+     "expr": "sum(changes(container_start_time_seconds{name=~\".*(backend|frontend|pipeline|postgres|cassandra).*\"}[1h]))"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Conteneur indisponible (0 = hors service)",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 5
+   },
+   "targets": [
+    {
+     "expr": "(time()-container_last_seen{name=~\".*(backend|frontend|pipeline|postgres|cassandra).*\"} < bool 60)",
+     "legendFormat": "{{name}}"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Requetes HTTP par seconde",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 5
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(http_requests_total[5m])) by (handler)",
+     "legendFormat": "{{handler}}"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Taux d'erreurs 5xx",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 13
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(http_requests_total{status=\"5xx\"}[5m]))",
+     "legendFormat": "5xx/s"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Latence p95 (s)",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 13
+   },
+   "targets": [
+    {
+     "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))",
+     "legendFormat": "p95"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "CPU par conteneur",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 21
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(container_cpu_usage_seconds_total{name=~\".*(backend|frontend|pipeline|postgres|cassandra).*\"}[5m])) by (name)",
+     "legendFormat": "{{name}}"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Memoire par conteneur",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 21
+   },
+   "targets": [
+    {
+     "expr": "sum(container_memory_working_set_bytes{name=~\".*(backend|frontend|pipeline|postgres|cassandra).*\"}) by (name)",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes"
+    }
+   }
+  }
+ ]
 }

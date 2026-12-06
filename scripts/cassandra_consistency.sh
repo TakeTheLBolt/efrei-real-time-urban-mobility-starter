@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Scenarios ONE/QUORUM/ALL sur le cluster Cassandra (RF=3). A lancer avec kubectl configure.
-# Usage : scripts/cassandra_consistency.sh <scenario>   (voir docs/cassandra-tests.md)
-set -euo pipefail
-NS=mobility
-cql() { kubectl -n $NS exec cassandra-0 -- cqlsh -e "$1"; }
+# Scenarios ONE/QUORUM/ALL sur le cluster Cassandra Docker (RF=3). Lancer depuis la VM.
+# Usage : scripts/cassandra_consistency.sh topology|s1|s2|s3|s4|s5   (voir docs/cassandra-tests.md)
+set -uo pipefail
+cql() { docker exec cassandra1 cqlsh -e "$1"; }
+nt() { docker exec "$1" nodetool "${@:2}"; }
 
 setup() {
   cql "CREATE KEYSPACE IF NOT EXISTS consistency_test WITH replication = {'class':'NetworkTopologyStrategy','datacenter1':3};
@@ -19,22 +19,16 @@ rw() {  # ecrit puis lit une cle avec chaque niveau
 }
 
 case "${1:-}" in
-  topology) kubectl -n $NS exec cassandra-0 -- nodetool status
-            kubectl -n $NS exec cassandra-0 -- nodetool describecluster
-            kubectl -n $NS exec cassandra-0 -- nodetool getendpoints consistency_test kv 1 ;;
+  topology) setup; nt cassandra1 status; nt cassandra1 describecluster
+            nt cassandra1 getendpoints consistency_test kv 1 ;;
   s1) setup; rw 1 ;;
-  s2) kubectl -n $NS scale statefulset cassandra --replicas=2   # arrete cassandra-2
-      kubectl -n $NS wait --for=delete pod/cassandra-2 --timeout=120s
-      kubectl -n $NS exec cassandra-0 -- nodetool status; rw 2 ;;
-  s3) kubectl -n $NS scale statefulset cassandra --replicas=3
-      kubectl -n $NS rollout status statefulset/cassandra --timeout=600s
-      kubectl -n $NS exec cassandra-0 -- nodetool status
-      kubectl -n $NS exec cassandra-2 -- nodetool repair consistency_test
+  s2) docker stop cassandra3; sleep 20; nt cassandra1 status; rw 2 ;;
+  s3) docker start cassandra3
+      until docker exec cassandra3 cqlsh -e "select now() from system.local" >/dev/null 2>&1; do sleep 5; done
+      nt cassandra1 status
+      nt cassandra3 repair consistency_test
       cql "CONSISTENCY ALL; SELECT * FROM consistency_test.kv;" ;;
-  s4) kubectl -n $NS scale statefulset cassandra --replicas=1   # reste cassandra-0 seul
-      kubectl -n $NS wait --for=delete pod/cassandra-1 --timeout=120s
-      kubectl -n $NS wait --for=delete pod/cassandra-2 --timeout=120s
-      rw 4 ;;
+  s4) docker stop cassandra2 cassandra3; sleep 20; nt cassandra1 status; rw 4 ;;
   s5) cql "CONSISTENCY ONE; INSERT INTO consistency_test.kv (id, val) VALUES (5, 'one');
            CONSISTENCY QUORUM; SELECT * FROM consistency_test.kv WHERE id=5;
            CONSISTENCY ALL; SELECT * FROM consistency_test.kv WHERE id=5;" ;;

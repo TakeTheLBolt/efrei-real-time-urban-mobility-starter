@@ -1,30 +1,25 @@
 # Monitoring technique (Prometheus et Grafana)
 
-Supervision des composants (pods, ressources, API, Cassandra). Elle est distincte du dashboard
+Supervision des composants (conteneurs, ressources, API, Cassandra). Elle est distincte du dashboard
 metier Streamlit : celui-ci montre l'etat de la flotte de velos, Grafana montre la sante de la plateforme.
 
-## Installation
+Prometheus, Grafana et cAdvisor sont dans `docker-compose.yml` ; la config est provisionnee automatiquement.
 
 ```bash
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace \
-  -f monitoring/values.yaml --set grafana.adminPassword='<mot de passe a choisir>'
-kubectl -n monitoring create configmap mobility-dashboard \
-  --from-file=monitoring/dashboards/mobility-supervision.json
-kubectl -n monitoring label configmap mobility-dashboard grafana_dashboard=1
-kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80   # http://localhost:3000
+export POSTGRES_PASSWORD=<choisir> GRAFANA_PASSWORD=<choisir>
+docker compose up -d
+# Prometheus http://IP:9090   Grafana http://IP:3000 (admin / GRAFANA_PASSWORD)
 ```
 
-## Lecture du dashboard "Mobility - supervision technique"
+Dashboard "Mobility - supervision technique" (dossier Mobility) :
 
 | Panneau | Ce qu'il montre | Signal d'alerte |
 |---|---|---|
-| Pods Cassandra prets | nombre de pods Cassandra Ready | moins de 3 : noeud injoignable |
-| Pod indisponible | Ready par pod (1 ou 0) | une courbe a 0 |
+| Noeuds Cassandra actifs | conteneurs Cassandra vus par cAdvisor | moins de 3 : noeud injoignable |
+| Conteneur indisponible | 1 = actif, 0 = hors service, par conteneur | une courbe a 0 |
 | Instances API joignables | `up` du job `mobility-backend` | 0 : API hors service |
 | Requetes, erreurs 5xx, latence p95 | metriques `/metrics` de FastAPI | hausse des 5xx ou de la latence |
-| CPU, memoire, volumes | ressources par pod et par PVC | proche des limites |
+| CPU et memoire | ressources par conteneur | proche de la saturation |
 
-Les metriques de pods et de ressources viennent de kube-state-metrics et cAdvisor (inclus dans la stack).
-Limite : pas d'exporter JMX Cassandra, l'etat des noeuds est deduit de la readiness des pods
-(sonde `nodetool status`).
+Test : `docker stop cassandra3` fait passer le panneau Cassandra a 2.
+Limites : cAdvisor demande un hote Linux (la VM) ; pas d'exporter JMX Cassandra, l'etat des noeuds vient de cAdvisor.

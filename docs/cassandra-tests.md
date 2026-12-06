@@ -1,6 +1,6 @@
 # Tests de replication et de coherence Cassandra (RF=3)
 
-Cluster : 3 pods `cassandra-0..2` (StatefulSet), keyspace `consistency_test` en `NetworkTopologyStrategy`
+Cluster : 3 conteneurs `cassandra1..3` (Docker Compose), keyspace `consistency_test` en `NetworkTopologyStrategy`
 `datacenter1: 3`. Les commandes sont dans `scripts/cassandra_consistency.sh`.
 
 Rappel : ONE = 1 replica doit repondre, QUORUM = 2 sur 3, ALL = 3 sur 3.

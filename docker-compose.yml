@@ -1,8 +1,33 @@
-# Lancement local : POSTGRES_PASSWORD=... docker compose up --build
-# (Cassandra en un seul noeud ici, le cluster RF=3 est deploye sur Kubernetes.)
+# Plateforme complete sur Docker (VM Linux) : POSTGRES_PASSWORD=... GRAFANA_PASSWORD=... docker compose up -d --build
+# Depuis Docker Hub : DOCKERHUB_USER=<compte> IMAGE_TAG=<sha8> docker compose pull && docker compose up -d
+# Cluster Cassandra de 3 noeuds (RF=3) : prevoir environ 6 Go de RAM pour l'ensemble.
+x-cassandra: &cassandra
+  image: cassandra:4.1
+  restart: unless-stopped
+  environment:
+    CASSANDRA_CLUSTER_NAME: mobility-cluster
+    CASSANDRA_DC: datacenter1
+    CASSANDRA_RACK: rack1
+    CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+    CASSANDRA_SEEDS: cassandra1
+    MAX_HEAP_SIZE: 512M
+    HEAP_NEWSIZE: 128M
+  healthcheck:
+    test: ["CMD-SHELL", "cqlsh -e 'select now() from system.local'"]
+    interval: 15s
+    timeout: 10s
+    retries: 30
+    start_period: 40s
+
+x-dbenv: &dbenv
+  POSTGRES_HOST: postgres
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}
+  CASSANDRA_HOSTS: cassandra1,cassandra2,cassandra3
+
 services:
   postgres:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_DB: mobility
       POSTGRES_USER: mobility
@@ -12,36 +37,70 @@ services:
       test: ["CMD-SHELL", "pg_isready -U mobility"]
       interval: 5s
       retries: 10
-  cassandra:
-    image: cassandra:4.1
-    environment: {MAX_HEAP_SIZE: 512M, HEAP_NEWSIZE: 100M}
-    volumes: [cassandradata:/var/lib/cassandra]
-    healthcheck:
-      test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces'"]
-      interval: 15s
-      retries: 20
+  cassandra1:
+    <<: *cassandra
+    container_name: cassandra1
+    volumes: [cassandra1:/var/lib/cassandra]
+  cassandra2:
+    <<: *cassandra
+    container_name: cassandra2
+    volumes: [cassandra2:/var/lib/cassandra]
+    depends_on: {cassandra1: {condition: service_healthy}}
+  cassandra3:
+    <<: *cassandra
+    container_name: cassandra3
+    volumes: [cassandra3:/var/lib/cassandra]
+    depends_on: {cassandra2: {condition: service_healthy}}
   pipeline:
+    image: ${DOCKERHUB_USER:-local}/um-data_pipeline:${IMAGE_TAG:-latest}
     build: {context: ., dockerfile: data_pipeline/Dockerfile}
-    environment: &dbenv
-      POSTGRES_HOST: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      CASSANDRA_HOSTS: cassandra
-    depends_on:
+    environment: *dbenv
+    depends_on: &dbdeps
       postgres: {condition: service_healthy}
-      cassandra: {condition: service_healthy}
+      cassandra3: {condition: service_healthy}
     restart: unless-stopped
   backend:
+    image: ${DOCKERHUB_USER:-local}/um-backend:${IMAGE_TAG:-latest}
     build: {context: ., dockerfile: backend/Dockerfile}
     environment: *dbenv
     ports: ["8000:8000"]
-    depends_on:
-      postgres: {condition: service_healthy}
-      cassandra: {condition: service_healthy}
+    depends_on: *dbdeps
+    restart: unless-stopped
   frontend:
+    image: ${DOCKERHUB_USER:-local}/um-frontend:${IMAGE_TAG:-latest}
     build: {context: ., dockerfile: frontend/Dockerfile}
     environment: {API_URL: "http://backend:8000"}
-    ports: ["8501:8501"]
+    ports: ["80:8501"]
     depends_on: [backend]
+    restart: unless-stopped
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports: ["9090:9090"]
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?definir GRAFANA_PASSWORD}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
 volumes:
   pgdata:
-  cassandradata:
+  cassandra1:
+  cassandra2:
+  cassandra3:
+  promdata:
