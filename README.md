@@ -206,12 +206,12 @@ Images (Dockerfile a la racine de chaque composant, construits depuis la racine 
 
 | Image | Dockerfile |
 |---|---|
-| `<DOCKERHUB_USER>/um-backend` | `backend/Dockerfile` |
-| `<DOCKERHUB_USER>/um-data_pipeline` | `data_pipeline/Dockerfile` |
-| `<DOCKERHUB_USER>/um-frontend` | `frontend/Dockerfile` |
+| `takethelbolt/um-backend` | `backend/Dockerfile` |
+| `takethelbolt/um-data_pipeline` | `data_pipeline/Dockerfile` |
+| `takethelbolt/um-frontend` | `frontend/Dockerfile` |
 
 Tags : les 8 premiers caracteres du commit (`:<sha8>`), et `:latest`. Chaque version deployee est reliee a son commit.
-Liens : `https://hub.docker.com/r/<DOCKERHUB_USER>/um-backend` (idem pour les deux autres).
+Liens : `https://hub.docker.com/r/takethelbolt/um-backend` (idem pour les deux autres).
 
 Manifests (`k8s/`) : namespace `mobility`, PostgreSQL (StatefulSet, PVC), Cassandra (StatefulSet de 3 pods),
 backend (2 replicas), pipeline, frontend. ConfigMap pour la configuration, Secret `mobility-secrets` pour le mot de passe
@@ -283,7 +283,7 @@ Aucun secret dans Git, les images ou les logs : mots de passe via Secret Kuberne
 | Element a remettre | Ou le trouver |
 |---|---|
 | Depot GitHub personnel (public, accessible au formateur) | https://github.com/TakeTheLBolt/efrei-real-time-urban-mobility-starter (branche `dev`) |
-| Images Docker Hub | `https://hub.docker.com/r/<DOCKERHUB_USER>/um-backend`, `um-data_pipeline`, `um-frontend` |
+| Images Docker Hub | `https://hub.docker.com/r/takethelbolt/um-backend`, `um-data_pipeline`, `um-frontend` |
 | Application deployee | cluster Kubernetes Minikube (Docker Desktop) : `kubectl -n mobility port-forward svc/frontend 8501:8501`, puis http://localhost:8501 ; non exposee sur Internet |
 | Rapports et captures | execution Jenkins, rapport de couverture et Quality Gate SonarQube, `kubectl get pods,svc,pvc`, dashboard Streamlit, dashboard Grafana, sorties des scenarios Cassandra (`docs/cassandra-tests.md`) |
 | Video de 10 minutes | a joindre selon le canal communique par le formateur |
