@@ -1,0 +1,3 @@
+[run]
+source = backend, data_pipeline, frontend, starter
+omit = starter/main.py, frontend/app.py

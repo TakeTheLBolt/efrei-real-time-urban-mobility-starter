@@ -1,0 +1,47 @@
+# Lancement local : POSTGRES_PASSWORD=... docker compose up --build
+# (Cassandra en un seul noeud ici, le cluster RF=3 est deploye sur Kubernetes.)
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: mobility
+      POSTGRES_USER: mobility
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mobility"]
+      interval: 5s
+      retries: 10
+  cassandra:
+    image: cassandra:4.1
+    environment: {MAX_HEAP_SIZE: 512M, HEAP_NEWSIZE: 100M}
+    volumes: [cassandradata:/var/lib/cassandra]
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces'"]
+      interval: 15s
+      retries: 20
+  pipeline:
+    build: {context: ., dockerfile: data_pipeline/Dockerfile}
+    environment: &dbenv
+      POSTGRES_HOST: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      CASSANDRA_HOSTS: cassandra
+    depends_on:
+      postgres: {condition: service_healthy}
+      cassandra: {condition: service_healthy}
+    restart: unless-stopped
+  backend:
+    build: {context: ., dockerfile: backend/Dockerfile}
+    environment: *dbenv
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      cassandra: {condition: service_healthy}
+  frontend:
+    build: {context: ., dockerfile: frontend/Dockerfile}
+    environment: {API_URL: "http://backend:8000"}
+    ports: ["8501:8501"]
+    depends_on: [backend]
+volumes:
+  pgdata:
+  cassandradata:
