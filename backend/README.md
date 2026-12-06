@@ -1,12 +1,8 @@
-# Backend – FastAPI
+# Backend (FastAPI)
 
-Vous devez développer cette partie.
+API REST qui lit PostgreSQL (etat courant) et Cassandra (historique). Code : `app.py` (endpoints), `db.py` (acces aux bases).
 
-Le backend devra :
-- exposer une API REST documentée avec OpenAPI/Swagger ;
-- fournir les KPI et les données nécessaires au dashboard ;
-- lire les données depuis les bases de données ;
-- gérer les erreurs et les paramètres de filtrage ;
-- exposer un endpoint de santé (`/api/health`).
-
-Les endpoints précis et les critères d'acceptation seront fournis dans le cahier des charges.
+- Endpoints, filtres et codes d'erreur : voir la section API du [README principal](../README.md).
+- Swagger : `http://localhost:8000/docs`. Sante : `/api/health`. Metriques Prometheus : `/metrics`.
+- Lancement : `uvicorn backend.app:app --port 8000` (variables `POSTGRES_*` et `CASSANDRA_HOSTS`).
+- Tests : `tests/test_backend.py` (bases simulees).

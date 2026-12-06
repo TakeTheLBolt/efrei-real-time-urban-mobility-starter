@@ -1,9 +1,10 @@
-# Stockage des données
+# Stockage des donnees
 
-Deux technologies sont attendues dans le projet :
-- PostgreSQL : données courantes, référentiels et/ou données relationnelles ;
-- Cassandra : historisation des snapshots et requêtes temporelles adaptées au modèle NoSQL.
+- `postgres_schema.sql` : `vehicles_current` (1 ligne par vehicule, upsert), `weather_current`, `ingestions` (date de derniere ingestion).
+- `cassandra_schema.cql` : keyspace `mobility` (RF=3, `NetworkTopologyStrategy`), `vehicle_snapshots` et `snapshot_stats`.
 
-Vous devez proposer les schémas, expliquer les clés de partition/clustering Cassandra et documenter le mécanisme d'alimentation des deux bases.
+Cles Cassandra : partition `(snapshot_date)` (une partition par jour, bornee), clustering `ingested_at DESC` puis `bike_id`
+pour lire un snapshot ou une periode. `snapshot_stats` garde les agregats d'un snapshot pour les courbes d'evolution.
 
-Il ne s'agit pas d'une réplication native PostgreSQL-Cassandra : la synchronisation doit être gérée explicitement par le pipeline ou par un mécanisme applicatif.
+Alimentation : le pipeline ecrit explicitement dans les deux bases a chaque ingestion (pas de replication native entre elles).
+Les schemas sont crees au demarrage du pipeline.

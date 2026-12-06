@@ -1,13 +1,8 @@
-# Data Pipeline
+# Pipeline de donnees
 
-Vous devez développer cette partie à partir des clients API du dossier `starter/`.
+`main.py` boucle toutes les `INGEST_INTERVAL_SECONDS` : collecte (clients de `starter/api`, trois tentatives),
+`transform.py` (nettoyage, normalisation, regles metier, agregats), `storage.py` (PostgreSQL puis Cassandra).
 
-Pistes de travail :
-1. extraction des véhicules Dott et des données météo ;
-2. validation et nettoyage des données ;
-3. transformation des unités et calcul des indicateurs ;
-4. horodatage de chaque collecte (snapshot) ;
-5. chargement dans PostgreSQL et Cassandra ;
-6. gestion des erreurs, logs et répétition des collectes.
-
-Attention : `current_fuel_percent` est le nom du champ GBFS. Pour les vélos électriques Dott, il est exploité comme indicateur de charge/énergie, après validation des valeurs.
+- Une ingestion sans vehicule valide est annulee ; une ingestion en echec n'arrete pas la boucle.
+- Regles et rejets : section "Donnees et regles metier" du [README principal](../README.md).
+- Lancement : `python -m data_pipeline.main`. Tests : `tests/test_transform.py`, `tests/test_pipeline.py`.

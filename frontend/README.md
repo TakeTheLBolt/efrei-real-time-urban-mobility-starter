@@ -1,61 +1,11 @@
-# Dashboard – Real-Time Urban Mobility Intelligence
+# Dashboard (Streamlit)
 
-Le développement du tableau de bord interactif est obligatoire.
+`app.py` : interface, `helpers.py` : fonctions pures (couleurs, statuts, formats), testees dans `tests/test_frontend_helpers.py`.
+Les donnees viennent uniquement de l'API (`API_URL`).
 
-Vous choisissez librement une des deux technologies suivantes.
-
-## Option A – Python
-
-Technologies recommandées :
-
-- Streamlit : interface interactive ;
-- Pandas : manipulation des données ;
-- Plotly : graphiques interactifs ;
-- Folium ou PyDeck : cartographie interactive.
-
-### Installation
-
-```bash
-pip install -r frontend/requirements-python.txt
-```
-
-### Démarrage
-
-```bash
-streamlit run frontend/app.py
-```
-
-Le fichier `app.py` est à créer par vos soins.
-
-## Option B – JavaScript
-
-Technologies recommandées :
-
-- React : interface utilisateur ;
-- JavaScript : langage de développement (TypeScript facultatif) ;
-- Recharts : graphiques interactifs ;
-- React Leaflet : cartographie interactive ;
-- Tailwind CSS : mise en forme (facultatif).
-
-Vous organisez librement son application React.
-
-## Exigences fonctionnelles communes
-
-Quelle que soit la technologie choisie, le dashboard doit proposer :
-
-- Les 8 indicateurs KPI définis dans le cahier des charges ;
-- Les 7 graphiques demandés ;
-- Une carte interactive de Paris affichant les véhicules ;
-- Des couleurs permettant de distinguer les niveaux de batterie ;
-- Des filtres interactifs ;
-- Une actualisation périodique des données ;
-- L'affichage de la date et de l'heure de la dernière ingestion.
-
-## Règles importantes
-
-- Une seule technologie de dashboard doit être développée.
-- Les données métier ne doivent pas être codées en dur.
-- Le dashboard doit consommer le backend FastAPI.
-- Les données doivent provenir du pipeline et des stockages prévus dans le projet.
-- Les deux options sont évaluées selon les mêmes critères fonctionnels et qualitatifs.
-- Le choix entre Python et JavaScript n'entraîne aucune pénalité dans la notation.
+- Indicateurs : vehicules, disponibles, batterie moyenne, critiques (< 20 %), desactives, reserves, autonomie moyenne.
+- Graphiques : niveaux de batterie, distribution des autonomies, statuts, evolution de la batterie moyenne et des critiques.
+- Carte Folium coloree selon la batterie (rouge < 20 %, orange < 40 %, vert), fiche au clic.
+- Filtres : batterie, autonomie, disponibilite, type, periode ; bouton "Batterie < 20 % uniquement".
+- Actualisation automatique (60 s) ou manuelle, date de derniere ingestion affichee.
+- Lancement : `API_URL=http://localhost:8000 streamlit run frontend/app.py`.
