@@ -57,12 +57,19 @@ pipeline {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
                                                   usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
                     sh '''
-                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
-                        for c in $IMAGES; do
-                            docker push $DOCKERHUB_USER/um-$c:$IMAGE_TAG
-                            docker push $DOCKERHUB_USER/um-$c:latest
-                        done
-                        docker logout
+                        if [ "$DH_PASS" = "unset" ]; then
+                            # Pas de token Docker Hub : images chargees directement dans Minikube (test local).
+                            for c in $IMAGES; do
+                                docker save $DOCKERHUB_USER/um-$c:$IMAGE_TAG | docker exec -i minikube docker load
+                            done
+                        else
+                            echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                            for c in $IMAGES; do
+                                docker push $DOCKERHUB_USER/um-$c:$IMAGE_TAG
+                                docker push $DOCKERHUB_USER/um-$c:latest
+                            done
+                            docker logout
+                        fi
                     '''
                 }
             }
