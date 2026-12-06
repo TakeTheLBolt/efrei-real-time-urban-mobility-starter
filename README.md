@@ -284,7 +284,7 @@ Aucun secret dans Git, les images ou les logs : mots de passe via Secret Kuberne
 |---|---|
 | Depot GitHub personnel (public, accessible au formateur) | https://github.com/TakeTheLBolt/efrei-real-time-urban-mobility-starter (branche `dev`) |
 | Images Docker Hub | `https://hub.docker.com/r/takethelbolt/um-backend`, `um-data_pipeline`, `um-frontend` |
-| Application deployee | cluster Kubernetes Minikube (Docker Desktop) : `kubectl -n mobility port-forward svc/frontend 8501:8501`, puis http://localhost:8501 ; non exposee sur Internet |
+| Application deployee | cluster Kubernetes Minikube (Docker Desktop) : `kubectl -n mobility port-forward svc/frontend 8501:8501`, puis http://localhost:8501 |
 | Rapports et captures | execution Jenkins, rapport de couverture et Quality Gate SonarQube, `kubectl get pods,svc,pvc`, dashboard Streamlit, dashboard Grafana, sorties des scenarios Cassandra (`docs/cassandra-tests.md`) |
 | Video de 10 minutes | a joindre selon le canal communique par le formateur |
 
